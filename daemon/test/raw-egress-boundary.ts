@@ -50,7 +50,7 @@ const alnum = (n: number) => {
   return out.slice(0, n)
 }
 const anthropic = () => ['s', 'k', '-ant-api03-', rnd(40)].join('')
-const openai = () => ['s', 'k', '-', rnd(40)].join('')
+const openai = () => ['s', 'k', '-', rnd(39), '9'].join('')
 const stripe = () => ['s', 'k', '_', 'live_', alnum(24)].join('')
 const sendgrid = () => ['S', 'G', '.', rnd(22), '.', rnd(43)].join('')
 

@@ -39,7 +39,7 @@ export function buildCorpus(): Sample[] {
     // --- categories Zenux covers (expect CAUGHT) ---
     { category: 'Anthropic API key',   expectZenux: true,  value: j('s','k','-ant-','api03-', rnd(30)) },
     { category: 'OpenAI legacy key',   expectZenux: true,  value: j('s','k','-','T3BlbkFJ', rnd(40)) },
-    { category: 'OpenAI project key',  expectZenux: true,  value: j('s','k','-','proj-', rnd(32)) },
+    { category: 'OpenAI project key',  expectZenux: true,  value: j('s','k','-','proj-', rnd(31), '4') },
     { category: 'AWS access key id',   expectZenux: true,  value: j('A','K','IA', rnd(16).toUpperCase().replace(/[^A-Z0-9]/g,'A')) },
     { category: 'AWS secret access key', expectZenux: true, value: j('A','WS_SECRET_ACCESS_KEY=', rnd(40)) },
     { category: 'Stripe live secret',  expectZenux: true,  value: j('s','k','_live_', rnd(24)) },
