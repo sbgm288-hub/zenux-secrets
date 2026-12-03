@@ -1,0 +1,39 @@
+# ── Dependencies / build output ──────────────────────────────────────────────
+node_modules/
+dist/
+dashboard-dist/
+build/
+.next/
+*.tsbuildinfo
+
+# ── Vercel ───────────────────────────────────────────────────────────────────
+.vercel/
+
+# ── Secrets & local state — NEVER commit (this is a security product) ─────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.cert
+*.p12
+*.pfx
+# Local AES-256-GCM secret vault and any extracted credentials
+vault.db
+*.vault
+.zenux/
+# Process / runtime artifacts
+*.pid
+*.log
+*.zip
+
+# ── OS / editor noise ────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Go build artifact — `go build ./...` drops this next to the sources (CLAUDE.md)
+daemon/hook-go/hook

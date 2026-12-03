@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Zenux CLI — thin dispatcher over the installed daemon bundle (~/.zenux/bin).
+# Installed on PATH by the connector so users type `zenux verify`, not `node …/znxr-*.js`.
+set -euo pipefail
+DIR="${ZENUX_DIR:-$HOME/.zenux}"
+BIN="$DIR/bin"
+PORT="${ZNXR_PORT:-14323}"
+
+cmd="${1:-help}"; [ "$#" -gt 0 ] && shift
+
+case "$cmd" in
+  verify)
+    exec node "$BIN/znxr-verify.js" "$@" ;;
+  status)
+    # #409: this used to be an inline curl with -H 'Host: localhost'. lib/localguard.ts accepts
+    # only literal loopback addresses (a name is DNS-resolvable, an address is not — #305), so
+    # the daemon correctly 403'd its own CLI and every healthy install printed "daemon not
+    # reachable". It also dumped raw JSON. znxr-status.js sends no Host override and prints one
+    # readable line; --json is there for whatever was parsing the old output.
+    exec node "$BIN/znxr-status.js" "$@" ;;
+  dashboard)
+    # #411: this used to name the hosted page first and call the local one "diagnostics".
+    # A public HTTPS origin cannot reach a loopback daemon, so the hosted page can never show
+    # this customer their own events — the local one is the product surface.
+    echo "Your live dashboard:  http://127.0.0.1:$PORT"
+    echo "  Served locally by the Zenux daemon. Open the numeric address shown above;"
+    echo "  host names are rejected by design." ;;
+  restore)
+    exec node "$BIN/znxr-restore.js" "$@" ;;
+  rotate)
+    exec node "$BIN/znxr-rotate.js" "$@" ;;
+  launch)
+    exec node "$BIN/znxr-launch.js" "$@" ;;
+  uninstall)
+    exec node "$BIN/znxr-uninstall.js" "$@" ;;
+  version|-v|--version)
+    installed="$( [ -f "$BIN/VERSION" ] && cat "$BIN/VERSION" || echo unknown )"
+    echo "zenux (bundled) $installed"
+    # #168: there is no automatic update check. `--check` asks the server for the published
+    # version only when the user runs it, and prints the host first.
+    if [ "${1:-}" = "--check" ]; then
+      echo "[zenux] contacting zenux-secrets.vercel.app for the published version..."
+      latest="$(curl -fsS -m 8 https://zenux-secrets.vercel.app/VERSION 2>/dev/null | tr -d '[:space:]' || true)"
+      if [ -z "$latest" ]; then
+        echo "[zenux] could not reach the published version (offline, or the host is down)."
+        exit 1
+      fi
+      echo "published: $latest"
+      if [ "$latest" = "$installed" ]; then
+        echo "[zenux] up to date."
+      else
+        echo "[zenux] a different build is published. To update:"
+        echo "          curl -fsSL https://zenux-secrets.vercel.app/zenux-cli.sh | bash"
+        echo "        Your vault, audit log and hooks are preserved; only ~/.zenux/bin is replaced."
+      fi
+    else
+      echo "to look for a newer build, run: zenux version --check"
+      echo "(this one command contacts zenux-secrets.vercel.app)"
+    fi ;;
+  help|-h|--help|*)
+    cat <<'EOF'
+zenux — AI secret gate for Claude Code and Codex
+
+  zenux verify       prove interception on THIS machine (fresh canary + your own greps)
+  zenux status       am I protected right now?  (--verbose for detail, --json for machines)
+  zenux version      installed daemon version
+  zenux version --check
+                     look up the latest published version (network call)
+  zenux dashboard    where your live protection dashboard is
+  zenux restore --list   which of your files currently hold ZNXR_ tokens (and why they 401)
+  zenux restore --all    put the real secrets back into every one of them
+  zenux restore <f>      put the real secrets back into one file
+  zenux rotate <token>   point a token at a new credential (terminal only, audited)
+  zenux uninstall    remove Zenux (your other Claude Code/Codex hooks are kept)
+
+Zenux makes no network calls of its own unless you run `zenux version --check`
+or explicitly configure cloud sync.
+
+Source:   https://github.com/sbgm288-hub/zenux-secrets  (MIT License)
+EOF
+    ;;
+esac

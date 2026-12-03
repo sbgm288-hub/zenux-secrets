@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zenux</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#08080f;color:#fff;font-size:14px}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:16px 28px;border-bottom:1px solid rgba(255,255,255,0.06)}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-box{width:30px;height:30px;border-radius:7px;background:#5f5aff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#fff}
+.logo-name{font-size:15px;font-weight:500;letter-spacing:-0.2px;color:#fff}
+.live-badge{display:flex;align-items:center;gap:7px;padding:5px 13px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:0.06em;border:1px solid rgba(34,197,94,0.35);background:rgba(34,197,94,0.08);color:#22c55e;transition:all .3s}
+.live-badge.off{border-color:rgba(239,68,68,0.35);background:rgba(239,68,68,0.08);color:#ef4444}
+.live-dot{width:7px;height:7px;border-radius:50%;background:#22c55e;transition:background .3s}
+.live-badge.off .live-dot{background:#ef4444;animation:none!important}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+.live-dot{animation:blink 1.8s ease-in-out infinite}
+.hero{padding:36px 28px 28px;border-bottom:1px solid rgba(255,255,255,0.06)}
+.hero-top{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:28px}
+.hero-label{font-size:11px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px}
+.hero-num{font-size:64px;font-weight:600;line-height:1;letter-spacing:-3px;color:#fff}
+.hero-sub{font-size:13px;color:rgba(255,255,255,0.3);margin-top:6px}
+.hero-right{text-align:right}
+.hero-since-label{font-size:12px;color:rgba(255,255,255,0.2);margin-bottom:4px}
+.hero-since-val{font-size:13px;color:rgba(255,255,255,0.5)}
+.mini-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.mstat{background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.06);border-radius:10px;padding:14px 16px}
+.mstat-label{font-size:11px;color:rgba(255,255,255,0.3);margin-bottom:6px;letter-spacing:0.04em}
+.mstat-val{font-size:22px;font-weight:500;letter-spacing:-0.5px;color:#fff}
+.mstat-sub{font-size:11px;color:rgba(255,255,255,0.22);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.body{display:grid;grid-template-columns:1fr 300px;border-bottom:1px solid rgba(255,255,255,0.06);min-height:360px}
+.feed-col{border-right:1px solid rgba(255,255,255,0.06);padding:24px 28px;overflow:hidden}
+.col-head{font-size:11px;font-weight:500;color:rgba(255,255,255,0.25);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:18px;display:flex;align-items:center;justify-content:space-between}
+.feed-list{display:flex;flex-direction:column}
+.frow{display:grid;grid-template-columns:36px 1fr auto;align-items:center;gap:14px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,0.04)}
+.frow:last-child{border-bottom:none}
+.ficon{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+.f-caught{background:rgba(95,90,255,0.15)}
+.f-ok{background:rgba(34,197,94,0.1)}
+.ftitle{font-size:13px;color:rgba(255,255,255,0.8);line-height:1.3}
+.ftitle strong{color:#fff;font-weight:500}
+.fmeta{font-size:11px;color:rgba(255,255,255,0.22);margin-top:2px}
+.ftime{font-size:11px;color:rgba(255,255,255,0.2);white-space:nowrap}
+.empty-feed{color:rgba(255,255,255,0.2);font-size:13px;padding:40px 0;text-align:center}
+.vault-col{padding:24px 22px}
+.vitem-wrap{margin-bottom:12px}
+.vitem{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.05)}
+.vname{font-size:13px;color:rgba(255,255,255,0.75);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px}
+.vcount{font-size:12px;padding:3px 9px;border-radius:999px;background:rgba(95,90,255,0.15);color:#a5a3ff;font-weight:500;flex-shrink:0;margin-left:8px}
+.vbar{height:2px;background:rgba(255,255,255,0.06);border-radius:1px;margin-top:7px;overflow:hidden}
+.vfill{height:100%;border-radius:1px;background:#5f5aff;transition:width .5s ease}
+.footer{padding:14px 28px;display:flex;align-items:center;justify-content:space-between}
+.footer-left{font-size:12px;color:rgba(255,255,255,0.18)}
+.footer-right{font-size:11px;color:rgba(255,255,255,0.12);font-family:monospace}
+.offline-msg{text-align:center;padding:60px 28px;color:rgba(255,255,255,0.25);font-size:13px;line-height:1.7}
+.offline-msg strong{color:rgba(255,255,255,0.5);display:block;font-size:16px;margin-bottom:8px}
+code{font-family:monospace;background:rgba(255,255,255,0.07);padding:2px 8px;border-radius:4px;font-size:12px;color:rgba(255,255,255,0.5)}
+</style>
+</head>
+<body>
+
+<div class="nav">
+  <div class="logo">
+    <div class="logo-box">Z</div>
+    <span class="logo-name">Zenux</span>
+  </div>
+  <div class="live-badge off" id="liveBadge">
+    <div class="live-dot"></div>
+    <span id="liveText">CONNECTING</span>
+  </div>
+</div>
+
+<div class="hero">
+  <div class="hero-top">
+    <div>
+      <div class="hero-label">Secrets intercepted today</div>
+      <div class="hero-num" id="heroNum">—</div>
+      <div class="hero-sub">Your AI never touched a single real credential</div>
+    </div>
+    <div class="hero-right">
+      <div class="hero-since-label">Active since</div>
+      <div class="hero-since-val" id="heroSince">—</div>
+    </div>
+  </div>
+  <div class="mini-stats">
+    <div class="mstat">
+      <div class="mstat-label">This session</div>
+      <div class="mstat-val" id="statSession">0</div>
+      <div class="mstat-sub">secrets caught</div>
+    </div>
+    <div class="mstat">
+      <div class="mstat-label">Most caught</div>
+      <div class="mstat-val" id="statTopCount">—</div>
+      <div class="mstat-sub" id="statTopType">nothing yet</div>
+    </div>
+    <div class="mstat">
+      <div class="mstat-label">Vault size</div>
+      <div class="mstat-val" id="statVault">—</div>
+      <div class="mstat-sub">unique tokens stored</div>
+    </div>
+    <div class="mstat">
+      <div class="mstat-label">All time</div>
+      <div class="mstat-val" id="statAllTime">—</div>
+      <div class="mstat-sub">secrets protected</div>
+    </div>
+  </div>
+</div>
+
+<div class="body">
+  <div class="feed-col">
+    <div class="col-head"><span>Activity</span><span>real-time</span></div>
+    <div class="feed-list" id="feedList">
+      <div class="empty-feed">Waiting for activity...<br>Open Claude and start working.</div>
+    </div>
+  </div>
+  <div class="vault-col">
+    <div class="col-head"><span>Protected credentials</span></div>
+    <div id="vaultList"><div class="empty-feed" style="padding:20px 0">No tokens yet</div></div>
+  </div>
+</div>
+
+<div class="footer">
+  <span class="footer-left">Zenux · secrets never leave your machine</span>
+  <span class="footer-right">ws://localhost:14323</span>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let events = [];
+let typeCounts = {};
+let sessionCount = 0;
+let allTimeCount = 0;
+let vaultSize = 0;
+let startedAt = null;
+let connected = false;
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function timeAgo(ts) {
+  const diff = Math.floor((Date.now() - new Date(ts)) / 1000);
+  if (diff < 10) return 'just now';
+  if (diff < 60) return diff + 's ago';
+  if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+  return Math.floor(diff / 3600) + 'h ago';
+}
+
+function fmt(ts) {
+  return new Date(ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+function render() {
+  // hero
+  const todayStart = new Date(); todayStart.setHours(0,0,0,0);
+  const todayCount = events.filter(e =>
+    (e.event === 'INTERCEPTED' || e.event === 'OUTPUT_INTERCEPTED') &&
+    new Date(e.ts) >= todayStart
+  ).length;
+  $('heroNum').textContent = connected ? todayCount : '—';
+  $('heroSince').textContent = startedAt ? fmt(startedAt) : '—';
+
+  // mini stats
+  $('statSession').textContent = sessionCount;
+  $('statAllTime').textContent = connected ? allTimeCount : '—';
+  $('statVault').textContent = connected ? vaultSize : '—';
+
+  const topType = Object.entries(typeCounts).sort((a,b) => b[1]-a[1])[0];
+  if (topType) {
+    $('statTopCount').textContent = topType[1] + '×';
+    $('statTopType').textContent = topType[0];
+  }
+
+  // feed
+  const shown = events.slice(0, 20);
+  if (shown.length === 0) {
+    $('feedList').innerHTML = '<div class="empty-feed">Waiting for activity...<br>Open Claude and start working.</div>';
+  } else {
+    $('feedList').innerHTML = shown.map(e => {
+      const isCaught = e.event === 'INTERCEPTED' || e.event === 'OUTPUT_INTERCEPTED';
+      const isResolved = e.event === 'RESOLVED';
+      const icon = isCaught ? '🛡' : '✓';
+      const cls = isCaught ? 'f-caught' : 'f-ok';
+      const tool = e.tool ? `<strong>${e.tool}</strong>` : '';
+      let title = '', meta = '';
+      if (isCaught) {
+        title = `<strong>${e.type || e.secretType || 'Secret'}</strong> intercepted${e.tool ? ' in ' + e.tool : ''}`;
+        meta = 'Replaced with token · your AI sees only ZNXR_…';
+      } else if (isResolved) {
+        title = 'API call completed successfully';
+        meta = `Token resolved · sent to ${e.meta || 'provider'}`;
+      } else {
+        title = e.event;
+        meta = e.tool || '';
+      }
+      return `<div class="frow">
+        <div class="ficon ${cls}">${icon}</div>
+        <div>
+          <div class="ftitle">${title}</div>
+          <div class="fmeta">${meta}</div>
+        </div>
+        <div class="ftime">${timeAgo(e.ts)}</div>
+      </div>`;
+    }).join('');
+  }
+
+  // vault / type counts
+  const sorted = Object.entries(typeCounts).sort((a,b) => b[1]-a[1]).slice(0, 6);
+  const max = sorted[0] ? sorted[0][1] : 1;
+  if (sorted.length === 0) {
+    $('vaultList').innerHTML = '<div class="empty-feed" style="padding:20px 0;font-size:12px">No tokens yet</div>';
+  } else {
+    $('vaultList').innerHTML = sorted.map(([type, count]) => `
+      <div class="vitem-wrap">
+        <div class="vitem">
+          <span class="vname">${type}</span>
+          <span class="vcount">${count}×</span>
+        </div>
+        <div class="vbar"><div class="vfill" style="width:${Math.round(count/max*100)}%"></div></div>
+      </div>
+    `).join('');
+  }
+}
+
+// ── Connection ────────────────────────────────────────────────────────────────
+// This page is served two ways: locally by the daemon (http://localhost:14323, a real
+// WebSocket to talk to) or publicly on Vercel over https (zenux-secrets.vercel.app, no
+// daemon behind it). Browsers silently block ws://localhost from an https origin
+// (Private Network Access + mixed content), so on https we never attempt the connection —
+// we show an honest static explanation instead of retrying a socket that can never open.
+const IS_PUBLIC = typeof location !== 'undefined' && location.protocol === 'https:';
+
+function showLocalOnlyState() {
+  $('liveText').textContent = 'LOCAL ONLY';
+  $('heroNum').textContent = '—';
+  $('heroSince').textContent = '—';
+  $('feedList').innerHTML = '<div class="empty-feed">This page shows nothing until Zenux runs on your machine.<br>Install locally and open <code>http://localhost:14323</code> to see your real, live activity.</div>';
+  $('vaultList').innerHTML = '<div class="empty-feed" style="padding:20px 0">No local daemon connected here</div>';
+}
+
+function setConnected(val) {
+  connected = val;
+  const badge = $('liveBadge');
+  const text = $('liveText');
+  if (val) {
+    badge.classList.remove('off');
+    text.textContent = 'LIVE';
+    if (!startedAt) startedAt = new Date().toISOString();
+  } else {
+    badge.classList.add('off');
+    text.textContent = 'OFFLINE';
+  }
+  render();
+}
+
+function processEvent(e) {
+  if (e.event === 'INTERCEPTED' || e.event === 'OUTPUT_INTERCEPTED') {
+    const type = e.type || e.secretType || 'Unknown';
+    typeCounts[type] = (typeCounts[type] || 0) + 1;
+    sessionCount++;
+    allTimeCount++;
+    events.unshift({ ...e, ts: e.ts || new Date().toISOString() });
+    if (events.length > 200) events.pop();
+  } else if (e.event === 'RESOLVED') {
+    events.unshift({ ...e, ts: e.ts || new Date().toISOString() });
+    if (events.length > 200) events.pop();
+  }
+  render();
+}
+
+function connect() {
+  const ws = new WebSocket('ws://localhost:14323');
+
+  ws.onopen = () => {
+    setConnected(true);
+  };
+
+  ws.onmessage = (msg) => {
+    try {
+      const data = JSON.parse(msg.data);
+      // Daemon sends history as array on connect, then single events
+      if (Array.isArray(data)) {
+        // audit history
+        allTimeCount = data.filter(e =>
+          e.event === 'INTERCEPTED' || e.event === 'OUTPUT_INTERCEPTED'
+        ).length;
+        vaultSize = new Set(data.filter(e => e.token).map(e => e.token)).size;
+        data.forEach(e => {
+          const type = e.type || e.secretType;
+          if (type && (e.event === 'INTERCEPTED' || e.event === 'OUTPUT_INTERCEPTED')) {
+            typeCounts[type] = (typeCounts[type] || 0) + 1;
+          }
+          events.push(e);
+        });
+        events.sort((a,b) => new Date(b.ts) - new Date(a.ts));
+      } else {
+        if (data.event === 'INTERCEPTED' || data.event === 'OUTPUT_INTERCEPTED') {
+          vaultSize++;
+        }
+        processEvent(data);
+      }
+      render();
+    } catch {}
+  };
+
+  ws.onclose = () => {
+    setConnected(false);
+    setTimeout(connect, 3000);
+  };
+
+  ws.onerror = () => {
+    ws.close();
+  };
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+if (IS_PUBLIC) {
+  showLocalOnlyState();
+} else {
+  connect();
+  setInterval(render, 15000); // refresh time-ago labels
+}
+</script>
+</body>
+</html>

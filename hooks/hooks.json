@@ -1,0 +1,38 @@
+{
+  "description": "Zenux secrets vault — blocks a credential pasted into the chat, tokenizes secrets in tool input before Claude sees them, flags secrets that leak in tool output",
+  "_comment": "Tool matchers are '*' (every tool), matching PRE_MATCHER/POST_MATCHER in daemon/lib/hook-matchers.ts. Deny-by-default is the whole point of #94: an allowlist here is a silent, plugin-specific bypass with no visible symptom, since Claude Code hooks fail OPEN. The only carve-out lives INSIDE the hook binary (INPUT_SCAN_EXEMPT), not in this matcher, so the two install paths can never drift. UserPromptSubmit (#194) takes no matcher — it is not per-tool — and guards the prompt boundary, which every tool-level matcher is blind to. daemon/test/plugin-parity.ts enforces all of it.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/bin/znxr-hook.js\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/bin/znxr-post-hook.js\""
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/bin/znxr-prompt-hook.js\""
+          }
+        ]
+      }
+    ]
+  }
+}

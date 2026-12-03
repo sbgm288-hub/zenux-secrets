@@ -1,0 +1,23 @@
+# Zenux gitleaks config.
+#
+# A secrets tool's own repo must pass a clean gitleaks scan. gitleaks flags 6 hits in this
+# repo's history — all VERIFIED non-secrets (see #142): test fixtures, a doc placeholder, and
+# ZNXR_ vault tokens (Zenux's own format, never a real credential). We allowlist them by
+# SPECIFIC VALUE, not by path — so a real secret accidentally committed to a test file is still
+# caught. Keep this list minimal and precise; never allowlist a whole directory.
+
+title = "Zenux"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Verified non-secrets: ZNXR_ vault tokens, doc placeholders, and named test fixtures (#142)"
+regexes = [
+  # Zenux's own vault tokens: ZNXR_ + 24 lowercase hex. Reserved prefix — never a real secret.
+  '''ZNXR_[0-9a-f]{24}''',
+  # Documentation placeholder used in #93 attack-example comments (detect.go, patterns.ts).
+  '''sk-ant-api03-REAL''',
+  # Deterministic test-fixture stem in daemon/hook-go/hook_test.go (fake PASSWORD/SECRET values).
+  '''Ab3xY9kLm2Qz''',
+]

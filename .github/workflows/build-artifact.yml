@@ -1,0 +1,60 @@
+name: build-artifact
+
+# Rebuilds apps/installer/zenux-daemon.tgz (and its .sha256) from source with the pinned
+# toolchain, then commits the result back to the branch it ran on.
+#
+# Use it after any change to daemon/, hooks/ or apps/ that ends up inside the bundle:
+#   GitHub -> Actions -> build-artifact -> Run workflow -> pick the branch -> Run.
+# No local Go install is needed. The `release-artifact` job in ci.yml then checks that the
+# committed bytes match a fresh rebuild.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-artifact-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            daemon/package-lock.json
+            apps/dashboard/package-lock.json
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.26.7'
+      - name: install locked build dependencies
+        run: |
+          npm ci --no-audit --no-fund --prefix daemon
+          npm ci --no-audit --no-fund --prefix apps/dashboard
+      - name: build gated release artifact
+        run: bash apps/installer/build-tarball.sh
+      - name: verify checksums
+        run: |
+          (cd apps/installer && sha256sum -c zenux-daemon.tgz.sha256)
+          d="$RUNNER_TEMP/a"; mkdir -p "$d"
+          tar -xzf apps/installer/zenux-daemon.tgz -C "$d"
+          (cd "$d" && sha256sum -c SHA256SUMS)
+      - name: commit the rebuilt artifact
+        run: |
+          git add -A apps/installer/zenux-daemon.tgz apps/installer/zenux-daemon.tgz.sha256 \
+                     apps/installer/VERSION hooks/bin
+          if git diff --cached --quiet; then
+            echo "artifact already matches source; nothing to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build: rebuild zenux-daemon.tgz from source (go1.26.7, node 22)"
+          git push

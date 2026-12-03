@@ -1,0 +1,160 @@
+name: nightly
+
+# Nightly QA for the ACTIVE customer line (release/0.3.x). `main` is the frozen 0.4.x broker
+# architecture and has its own nightly; the two products are tested separately and never merged.
+#
+# ci.yml answers "is this diff safe"; this answers "is the shipping product still healthy right
+# now" — the tracked artifact ages against its own source, toolchains move, images get rebuilt.
+#
+# Honesty rule: a check that cannot run reports NOT PERFORMED. Never PASS (a claim about
+# something that did not happen) and never FAIL (which is how a nightly becomes noise nobody
+# reads).
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-0.3.x
+  cancel-in-progress: false
+
+jobs:
+  local-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.26.7'
+      - run: |
+          npm ci --no-audit --no-fund --prefix daemon
+          npm ci --no-audit --no-fund --prefix apps/dashboard
+
+      - name: typecheck both trees
+        run: |
+          (cd daemon && npx --no-install tsc --noEmit)
+          (cd apps/dashboard && npx --no-install tsc --noEmit)
+
+      # Several tranches drive BOTH runtimes as real processes (#122). Without this binary they
+      # exercise only the Node half, quietly.
+      - name: build the Go hook so both runtimes are covered
+        run: go build -o hook .
+        working-directory: daemon/hook-go
+
+      - name: security regression suite
+        run: npm test
+        working-directory: daemon
+
+      # High-cost, high-value: the routing matrix spawns 20 real commands against a real proxy
+      # and a real sink, so it is too slow for every PR but is exactly what should run nightly.
+      # It asserts on the DESTINATION, never on whether proxy env was injected.
+      - name: egress routing matrix (#380 end to end)
+        run: npx ts-node --transpile-only test/egress-routing-matrix.ts
+        working-directory: daemon
+
+      - name: pilot readiness gate
+        run: npx ts-node --transpile-only test/pilot-gate.ts
+        working-directory: daemon
+
+      # Reported, never gated. The output that matters is the uncovered-line list.
+      - name: source coverage over the credential path
+        run: npm run test:coverage
+        working-directory: daemon
+        continue-on-error: true
+      - name: publish the coverage number
+        if: always()
+        run: |
+          f=daemon/coverage/coverage-summary.json
+          if [ -s "$f" ]; then
+            node -e '
+              const t=require("./daemon/coverage/coverage-summary.json").total
+              const row=k=>`| ${k} | ${t[k].pct}% | ${t[k].covered}/${t[k].total} |`
+              console.log("| metric | pct | covered |\n|---|---|---|")
+              console.log(["lines","statements","functions","branches"].map(row).join("\n"))
+            ' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'coverage: NOT PERFORMED (no summary produced)' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Go hook tests and vulnerabilities
+        run: |
+          (cd daemon/hook-go && go test ./...)
+          go install golang.org/x/vuln/cmd/govulncheck@v1.7.0
+          (cd daemon/hook-go && GOTOOLCHAIN=go1.26.7 "$(go env GOPATH)/bin/govulncheck" ./...)
+
+  install-path:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.26.7'
+      - run: |
+          npm ci --no-audit --no-fund --prefix daemon
+          npm ci --no-audit --no-fund --prefix apps/dashboard
+
+      - name: build the artifact under test
+        run: bash apps/installer/build-tarball.sh
+
+      - name: the tracked artifact still matches its own source
+        run: git diff --exit-code -- apps/installer/zenux-daemon.tgz apps/installer/zenux-daemon.tgz.sha256
+
+      - name: clean install end-to-end
+        run: |
+          docker run --rm -i \
+            -v "$PWD/apps/installer:/mnt:ro" \
+            -v "$PWD/daemon/test/fresh-install-container.sh:/fresh-env.sh:ro" \
+            -e HOME=/root -w /root node:22 bash /fresh-env.sh
+
+      - name: upgrade restart and uninstall lifecycle
+        run: |
+          prev="$(git log --format=%H -2 -- apps/installer/zenux-daemon.tgz | tail -1)"
+          [ -n "$prev" ] || { echo "NOT PERFORMED: no previous artifact in history"; exit 0; }
+          old="$RUNNER_TEMP/old"; mkdir -p "$old"
+          for f in zenux-daemon.tgz zenux-daemon.tgz.sha256 install.sh; do
+            git show "$prev:apps/installer/$f" > "$old/$f"
+          done
+          new="$RUNNER_TEMP/new"; mkdir -p "$new"
+          cp apps/installer/zenux-daemon.tgz apps/installer/zenux-daemon.tgz.sha256 \
+             apps/installer/install.sh "$new/"
+          docker run --rm -i \
+            -v "$old:/old:ro" -v "$new:/new:ro" \
+            -v "$PWD/daemon/test/upgrade-container.sh:/u.sh:ro" \
+            -e HOME=/root -w /root node:22 bash /u.sh
+
+      # The no-Docker twin of the clean install: same install.sh bytes, same tarball, isolated
+      # HOME instead of an isolated kernel namespace. Cheap, and it fails differently, which is
+      # the point of keeping both.
+      - name: clean-install sandbox (isolated HOME, no container)
+        run: bash daemon/test/clean-install-sandbox.sh
+
+      # What a customer's install would actually fetch. NOT PERFORMED is the correct answer
+      # whenever the published bytes are not the bytes this branch builds.
+      - name: published artifact still matches this branch (informational)
+        continue-on-error: true
+        run: |
+          pub="$RUNNER_TEMP/published.tgz"
+          if ! curl -fsSL --max-time 60 https://zenux-secrets.vercel.app/zenux-daemon.tgz -o "$pub"; then
+            echo "NOT PERFORMED: the published origin did not answer"; exit 0
+          fi
+          have="$(sha256sum apps/installer/zenux-daemon.tgz | awk '{print $1}')"
+          live="$(sha256sum "$pub" | awk '{print $1}')"
+          echo "branch:    $have"
+          echo "published: $live"
+          if [ "$have" = "$live" ]; then
+            echo "the published artifact IS this branch's artifact"
+          else
+            echo "::warning::the published artifact is NOT this branch's build — a deploy is pending"
+          fi

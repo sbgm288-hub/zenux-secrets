@@ -1,0 +1,17 @@
+{
+  "name": "zenux-secrets",
+  "owner": {
+    "name": "Guy Panuilov"
+  },
+  "metadata": {
+    "description": "Zenux Secrets: a local secrets vault and egress gate for Claude Code. Independent open-source project, not affiliated with Anthropic."
+  },
+  "plugins": [
+    {
+      "name": "zenux-secrets",
+      "version": "1.1.0",
+      "source": "./",
+      "description": "Hides API keys and other secrets from Claude Code: real values are swapped for ZNXR_ tokens before a tool runs, stored in a local encrypted vault, and restored only when a request goes to the host the secret belongs to. Independent open-source project, not affiliated with Anthropic."
+    }
+  ]
+}

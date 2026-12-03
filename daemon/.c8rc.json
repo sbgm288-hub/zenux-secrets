@@ -1,0 +1,10 @@
+{
+  "//": "Source coverage for the credential path. lib/ is what matters — the vault, the detectors, the routing predicate, the egress scan, the status ladder. Entrypoints are esbuilt bundles the container harnesses prove end to end, and counting test/ would inflate the number without informing anyone.",
+  "all": true,
+  "include": ["lib/**/*.ts"],
+  "exclude": ["**/*.d.ts", "test/**", "node_modules/**"],
+  "reporter": ["text-summary", "json-summary"],
+  "reports-dir": "coverage",
+  "temp-directory": "coverage/tmp",
+  "skip-full": false
+}

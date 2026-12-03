@@ -1,0 +1,15 @@
+# #417 — only the install path is published: the install and uninstall scripts, the bundle
+# and its checksum, VERSION and .well-known/security.txt. Build tooling stays out.
+build-tarball.sh
+test-settings-merge.ps1
+.claude/
+.vercel/
+
+# #461 — the retired start/stop pair. These predate the bundle installer: they wired
+# PreToolUse to `ts-node "$HOME\.zenux\src\daemon\znxr-hook.ts"`, a path no 0.3.0 install
+# has, with a narrower matcher than the shipped `*` — and then printed "Zenux is ON - all
+# Claude sessions are protected." Running one on a healthy install broke the gate and
+# reported success. Both files are deleted; these entries exist so restoring either one
+# cannot silently republish it. daemon/test/installer-safe-activation.ts asserts both.
+start.ps1
+stop.ps1

@@ -1,0 +1,258 @@
+name: ci
+
+# Hygiene, behavior, and exact-artifact gates. The release job boots the daemon through the
+# integration suite, builds the same archive customers download, and verifies both its outer
+# checksum and its internal payload manifest.
+
+on:
+  pull_request:
+  push:
+    # release/0.3.x is the ACTIVE customer line. `main` carries the frozen 0.4.x broker
+    # architecture and is a different product; the two must never be merged into each other
+    # (see #438, and the `zenux status` note in CLAUDE.md — 0.4.x's classify() reports NOT
+    # PROTECTED on every 0.3.0 machine, because none of them has a broker).
+    branches: [main, 'release/0.3.x']
+
+permissions:
+  contents: read
+
+jobs:
+  # A secrets tool's own repo must pass a clean secret scan. Full history (fetch-depth 0),
+  # using the repo's .gitleaks.toml allowlist of verified non-secrets.
+  gitleaks:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # gitleaks-action reads PR metadata when event type is pull_request.
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks (full git history)
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          # Required since gitleaks-action v2's breaking change: without it every
+          # pull_request run dies with "GITHUB_TOKEN is now required to scan pull
+          # requests" before scanning anything (#171). Push runs were unaffected,
+          # which is why this only ever showed up as "red on every PR".
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Free for personal accounts (sbgm288-hub). Only GitHub *orgs* need a license.
+          GITLEAKS_CONFIG: .gitleaks.toml
+
+  # The 348-assertion regression suite. It was not running here at all: `daemon-typecheck` only
+  # ran `tsc`, and `go-hook` only ran Go tests — so every TypeScript security gate in
+  # daemon/test/ (key custody, vault key loss #308, gate integrity #309, address consistency
+  # #305, AAD migration, invisible-character evasion #206) was enforced only when a human
+  # remembered to run it locally. A gate nobody runs is documentation.
+  #
+  # Hermetic: no tranche makes an outbound request (verified by grep for fetch/http.get across
+  # daemon/test). ~70s locally. The runner exits non-zero on any hard failure; soft gaps are
+  # documented known-open findings and deliberately do not fail the build.
+  daemon-suite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.26.7'
+      - run: npm ci --no-audit --no-fund
+        working-directory: daemon
+      # Several tranches drive BOTH runtimes as real processes (#122: a fix in one is not a fix
+      # in the other). Without this binary they silently exercise only the Node half.
+      - name: build the Go hook so both runtimes are covered
+        run: go build -o hook .
+        working-directory: daemon/hook-go
+      # The PINNED ts-node from node_modules, not `npx tsx`. tsx is not a declared dependency of
+      # daemon/package.json and is not installed by `npm ci`, so `npx tsx` fetches it from the
+      # network on every run — which is why this job failed the first time it was added, and
+      # plausibly part of why the suite was never wired into CI at all. CLAUDE.md documents the
+      # same hazard for ts-node: an unpinned runner resolved at call time is a supply-chain
+      # dependency of every test run. Verified identical: 348 hard-pass under both runners, and
+      # the runner's exit code was checked in both directions (0 on pass, 1 on a forced failure)
+      # so this cannot pass silently.
+      - name: security regression suite
+        run: ./node_modules/.bin/ts-node --transpile-only -P tsconfig.json test/run.ts
+        working-directory: daemon
+
+  daemon-typecheck:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: daemon
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: tsc --noEmit (must be clean before merge)
+        run: npx --no-install tsc --noEmit
+
+  # The #172 defects only reproduce on Windows PowerShell 5.1 - the shell a stock Windows
+  # box runs. `pwsh` (7+) hides both of them, so this job deliberately uses `shell: powershell`.
+  # Verified locally on 5.1.26100 before commit: all four installer scripts parse, and the
+  # settings-merge suite is 22/22.
+  installer-powershell:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: .ps1 files must be ASCII-only
+        shell: powershell
+        run: |
+          # 5.1 reads a BOM-less UTF-8 file as ANSI, so one box-drawing character breaks
+          # tokenization. install.ps1 and uninstall.ps1 shipped that way until #172.
+          $bad = @()
+          Get-ChildItem -Recurse -Filter *.ps1 | Where-Object { $_.FullName -notmatch "\\node_modules\\" } | ForEach-Object {
+            $n = @([System.IO.File]::ReadAllBytes($_.FullName) | Where-Object { $_ -gt 127 }).Count
+            if ($n -gt 0) { $bad += ("{0} ({1} non-ASCII bytes)" -f $_.FullName, $n) }
+          }
+          if ($bad.Count -gt 0) { $bad | ForEach-Object { Write-Host ("FAIL " + $_) }; exit 1 }
+          Write-Host "all .ps1 files are ASCII-only"
+
+      - name: installer scripts must tokenize
+        shell: powershell
+        run: |
+          $fail = 0
+          Get-ChildItem apps/installer -Filter *.ps1 | ForEach-Object {
+            $errs = $null; $toks = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$toks, [ref]$errs)
+            if ($errs.Count -gt 0) { Write-Host ("FAIL {0}: {1} parse errors" -f $_.Name, $errs.Count); $fail++ }
+            else { Write-Host ("OK   " + $_.Name) }
+          }
+          if ($fail -gt 0) { exit 1 }
+
+      - name: settings-merge suite (never touches a real settings.local.json)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File apps/installer/test-settings-merge.ps1
+
+  go-hook:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: daemon/hook-go
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.26.7'
+      - run: go build ./...
+      - run: go test ./...
+      - name: reachable Go vulnerabilities
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.7.0
+          "$(go env GOPATH)/bin/govulncheck" ./...
+
+  # The checked-in installer is what customers execute. Build and verify that exact
+  # artifact in CI so source-only success cannot hide a stale or partial release bundle.
+  release-artifact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            daemon/package-lock.json
+            apps/dashboard/package-lock.json
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.26.7'
+      - name: install locked build dependencies
+        run: |
+          npm ci --no-audit --no-fund --prefix daemon
+          npm ci --no-audit --no-fund --prefix apps/dashboard
+      # The Go toolchain is baked into every shipped binary, so a CI toolchain that differs from
+      # the one the tracked artifact was built with makes "must match source exactly" impossible
+      # to satisfy — and it fails as an opaque byte difference that looks like a stale artifact.
+      # That is exactly what happened here: the artifact was built with go1.26.7 while this
+      # workflow pinned 1.26.6, so release-artifact was red for a reason no log line named.
+      # Assert it up front, in words.
+      - name: the CI toolchain must be the one the tracked artifact was built with
+        run: |
+          # A real file, not a pipe: `go version -m` needs to seek.
+          if [ ! -f apps/installer/zenux-daemon.tgz ]; then
+            echo "::error::apps/installer/zenux-daemon.tgz is not committed. Run the build-artifact workflow (Actions -> build-artifact -> Run workflow) once, then re-run CI."
+            exit 1
+          fi
+          probe="$(mktemp)"
+          tar -xOzf apps/installer/zenux-daemon.tgz ./znxr-hook-linux-amd64 > "$probe"
+          embedded="$(go version -m "$probe" 2>/dev/null | head -1 | awk '{print $2}')"
+          [ -n "$embedded" ] || { echo "could not read the Go version embedded in the tracked artifact"; exit 1; }
+          using="$(go env GOVERSION)"
+          echo "tracked artifact built with: $embedded"
+          echo "this runner is using:        $using"
+          [ "$embedded" = "$using" ] || {
+            echo "::error::toolchain mismatch — the reproducibility gate below cannot pass."
+            echo "::error::Either pin go-version to ${embedded#go} in this workflow, or rebuild the artifact with $using."
+            exit 1; }
+
+      - name: build gated release artifact
+        run: bash apps/installer/build-tarball.sh
+      - name: verify transport and payload checksums
+        run: |
+          (cd apps/installer && sha256sum -c zenux-daemon.tgz.sha256)
+          artifact_dir="$RUNNER_TEMP/zenux-artifact"
+          mkdir -p "$artifact_dir"
+          tar -xzf apps/installer/zenux-daemon.tgz -C "$artifact_dir"
+          (cd "$artifact_dir" && sha256sum -c SHA256SUMS)
+      - name: per-file hashes of the freshly built artifact (#297 diagnostic)
+        if: always()
+        run: |
+          d=$(mktemp -d)
+          tar -xzf apps/installer/zenux-daemon.tgz -C "$d"
+          echo "--- built on: $(uname -srm) ---"
+          echo "--- node $(node -v) / go $(go version | awk '{print $3}') ---"
+          echo "--- dashboard-dist assets ---"
+          ls "$d/dashboard-dist/assets" || true
+          echo "--- SHA256SUMS ---"
+          sort "$d/SHA256SUMS"
+      # This is the gate that already earned its keep: it caught the tracked tarball going
+      # stale against apps/dashboard/src on 2026-09-01 (run 33499938828) and has held PR #410
+      # red ever since. The 0.3.0 build is deterministic — two independent local builds of one
+      # commit produce identical bytes — so a rebuild that differs means the artifact does not
+      # match its own source, which is exactly the #299 class of defect.
+      - name: tracked artifact must match source exactly
+        run: git diff --exit-code -- apps/installer/zenux-daemon.tgz apps/installer/zenux-daemon.tgz.sha256
+
+      # Everything below was in the tree but wired to nothing: clean install, upgrade, restart
+      # and uninstall were never exercised for the product customers actually run. A suite that
+      # never installs the thing cannot tell you whether it installs.
+      - name: clean install end-to-end (be a stranger)
+        run: |
+          docker run --rm -i \
+            -v "$PWD/apps/installer:/mnt:ro" \
+            -v "$PWD/daemon/test/fresh-install-container.sh:/fresh-env.sh:ro" \
+            -e HOME=/root -w /root node:22 bash /fresh-env.sh
+
+      # "Does a redeploy break the customers who already have it?" OLD is the PREVIOUS shipped
+      # artifact — resolved from history rather than hardcoded, so this keeps meaning the right
+      # thing as the branch moves. It covers upgrade, vault/key preservation, restart and
+      # uninstall in one pass.
+      - name: upgrade restart and uninstall lifecycle
+        run: |
+          count="$(git log --format=%H -- apps/installer/zenux-daemon.tgz | wc -l)"
+          if [ "$count" -lt 2 ]; then
+            echo "::notice::only one artifact in history — no earlier release to upgrade from; skipping"
+            exit 0
+          fi
+          prev="$(git log --format=%H -2 -- apps/installer/zenux-daemon.tgz | tail -1)"
+          echo "upgrading from $prev to the build under test"
+          old="$RUNNER_TEMP/old"; mkdir -p "$old"
+          for f in zenux-daemon.tgz zenux-daemon.tgz.sha256 install.sh; do
+            git show "$prev:apps/installer/$f" > "$old/$f"
+          done
+          new="$RUNNER_TEMP/new"; mkdir -p "$new"
+          cp apps/installer/zenux-daemon.tgz apps/installer/zenux-daemon.tgz.sha256 \
+             apps/installer/install.sh "$new/"
+          docker run --rm -i \
+            -v "$old:/old:ro" -v "$new:/new:ro" \
+            -v "$PWD/daemon/test/upgrade-container.sh:/u.sh:ro" \
+            -e HOME=/root -w /root node:22 bash /u.sh
