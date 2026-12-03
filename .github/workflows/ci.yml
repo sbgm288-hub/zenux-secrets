@@ -6,11 +6,8 @@ name: ci
 
 on:
   pull_request:
+  workflow_dispatch:
   push:
-    # release/0.3.x is the ACTIVE customer line. `main` carries the frozen 0.4.x broker
-    # architecture and is a different product; the two must never be merged into each other
-    # (see #438, and the `zenux status` note in CLAUDE.md — 0.4.x's classify() reports NOT
-    # PROTECTED on every 0.3.0 machine, because none of them has a broker).
     branches: [main, 'release/0.3.x']
 
 permissions:
