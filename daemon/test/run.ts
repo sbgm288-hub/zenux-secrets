@@ -29,6 +29,7 @@ async function main() {
     ['vault key loss (#308)', () => require('./key-loss').run()],
     ['gate integrity (#309)', () => require('./gate-integrity').run()],
     ['local address consistency (#305)', () => require('./local-address-consistency').run()],
+    ['vercel root config matches installer config', () => require('./vercel-root-config').run()],
     ['vault AAD migration (#115/#304)', () => require('./vault-aad-migration').run()],
     ['invisible-character evasion (#206)', () => require('./invisible-evasion').run()],
     ['loud fail-open (#205/#207)', () => require('./loud-fail-open').run()],
