@@ -121,6 +121,15 @@ func rejectStripeExample(v string) bool {
 	return rejectDocExamples(v) && !hasRepeatedCharBody(v, 8) // sk_live_ / sk_test_
 }
 
+// A real OpenAI key body is random base62 and contains digits. Prose that happens to hold the
+// letters `sk-` mid-word does not: a URL anchor like `#...mask-output-offset-length` matched
+// the OpenAI shape and would have been tokenized. A body with no digit at all is rejected.
+// Parity with lib/patterns.ts.
+func rejectOpenAIExample(v string) bool {
+	body := strings.TrimPrefix(strings.TrimPrefix(v, "sk-"), "proj-")
+	return rejectDocExamples(v) && strings.ContainsAny(body, "0123456789")
+}
+
 // Order preserved from patterns.ts (specific before generic).
 var detectors = []detector{
 	{typ: "Private Key", re: regexp.MustCompile(`-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY(?: BLOCK)?-----`)},
@@ -128,7 +137,7 @@ var detectors = []detector{
 	// sk_live_ only (#141): sk_test_ keys are test-mode fixtures, routinely committed on
 	// purpose; tokenizing one corrupts the fixture. Parity with lib/patterns.ts.
 	{typ: "Stripe Secret Key", re: regexp.MustCompile(`sk_live_[0-9A-Za-z]{16,}`), host: "api.stripe.com", validate: rejectStripeExample},
-	{typ: "OpenAI API Key", re: regexp.MustCompile(`sk-(?:proj-)?[0-9A-Za-z_-]{20,}`), host: "api.openai.com", validate: rejectDocExamples},
+	{typ: "OpenAI API Key", re: regexp.MustCompile(`sk-(?:proj-)?[0-9A-Za-z_-]{20,}`), host: "api.openai.com", validate: rejectOpenAIExample},
 	{typ: "AWS Access Key", re: regexp.MustCompile(`AKIA[0-9A-Z]{16}`), validate: rejectAwsAccessKeyExample},
 	{typ: "AWS Secret Access Key", re: regexp.MustCompile(`(?i)(?:AWS_SECRET_ACCESS_KEY|AWS_SECRET_KEY|SECRET_ACCESS_KEY)["']?\s*[=:]\s*["']?([A-Za-z0-9/+]{40})`), group: 1, validate: rejectDocExamples},
 	{typ: "Slack Token", re: regexp.MustCompile(`xox[baprs]-[0-9A-Za-z-]{10,}`), validate: rejectDocExamples},

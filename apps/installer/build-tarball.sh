@@ -116,6 +116,12 @@ cp "$root/apps/installer/zenux" "$stage/zenux" && chmod +x "$stage/zenux"
 # ship the MIT license text inside the bundle
 install -m 0644 "$root/LICENSE" "$stage/LICENSE"
 
+# ship the third-party license texts too (minified bundles drop their comments); refuse a
+# stale file so the notices always describe the exact dependencies in this build
+GO_BIN="$go_bin" node "$root/scripts/third-party-notices.mjs" --check \
+  || { echo "[notices] ABORT: THIRD-PARTY-NOTICES is stale"; exit 1; }
+install -m 0644 "$root/THIRD-PARTY-NOTICES" "$stage/THIRD-PARTY-NOTICES"
+
 cp -R "$dist" "$stage/dashboard-dist"
 
 # Ship an internal manifest so an extracted installation can be audited independently of

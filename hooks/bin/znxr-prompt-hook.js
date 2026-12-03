@@ -81,6 +81,7 @@ function hasRepeatedCharBody(v, prefixLen) {
 }
 var rejectAwsAccessKeyExample = (v) => rejectDocExamples(v) && !hasRepeatedCharBody(v, 4);
 var rejectStripeExample = (v) => rejectDocExamples(v) && !hasRepeatedCharBody(v, 8);
+var rejectOpenAIExample = (v) => rejectDocExamples(v) && /[0-9]/.test(v.replace(/^sk-(?:proj-)?/, ""));
 var DETECTORS = [
   { type: "Private Key", re: new RegExp(j(
     "-----",
@@ -105,7 +106,7 @@ var DETECTORS = [
   // one corrupts the fixture. Matching only sk_live_ keeps the real-leak-value case covered
   // (a live secret key still catches) while eliminating the fixture-corruption FP.
   { type: "Stripe Secret Key", re: new RegExp(j("s", "k", "_", "live_", "[0-9A-Za-z]{16,}"), "g"), host: "api.stripe.com", validate: rejectStripeExample },
-  { type: "OpenAI API Key", re: new RegExp(j("s", "k", "-", "(?:proj-)?", "[0-9A-Za-z_-]{20,}"), "g"), host: "api.openai.com", validate: rejectDocExamples },
+  { type: "OpenAI API Key", re: new RegExp(j("s", "k", "-", "(?:proj-)?", "[0-9A-Za-z_-]{20,}"), "g"), host: "api.openai.com", validate: rejectOpenAIExample },
   { type: "AWS Access Key", re: new RegExp(j("A", "K", "IA", "[0-9A-Z]{16}"), "g"), validate: rejectAwsAccessKeyExample },
   // AWS *secret* access key: a bare 40-char base64 string is indistinguishable from a
   // hash, so matching it context-free would false-positive everywhere. Anchor on the

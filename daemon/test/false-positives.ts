@@ -103,5 +103,15 @@ export function run(): Checker {
   }
   c.info(`doc-example FP corpus: ${docExampleHits} spurious hit(s), ${missedRealSecrets} missed real-shaped secret(s) (#146)`)
 
+  // The letters `sk-` inside an ordinary word must not read as an OpenAI key. Found in the
+  // wild: ws 8.23's README links to Node's docs with the anchor `...mask-output-offset-length`,
+  // which matched sk-(?:proj-)?[0-9A-Za-z_-]{20,}. A real key body always holds digits.
+  const anchorText = 'see https://nodejs.org/api/http.html#httpwebsocketmasksource-mask-output-offset-length'
+  c.ok(findSecrets(anchorText).length === 0, 'a URL anchor containing "mask-output-..." is not an OpenAI key')
+  const wordy = j('s', 'k', '-', 'this-is-just-a-long-hyphenated-phrase')
+  c.ok(findSecrets(`label: ${wordy}`).length === 0, 'a digit-free sk- phrase is not an OpenAI key')
+  const realish = j('s', 'k', '-', 'proj-', rnd(40), '7')
+  c.ok(findSecrets(`OPENAI_API_KEY=${realish}`).length === 1, 'a real-shaped OpenAI key (with digits) is still caught')
+
   return c
 }

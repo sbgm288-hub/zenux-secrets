@@ -497,3 +497,17 @@ func TestIntendedHostRejectsSpacePrefixedConnStringHost(t *testing.T) {
 		}
 	}
 }
+
+// Parity with daemon/test/false-positives.ts: the letters `sk-` inside an ordinary word (a URL
+// anchor like `...mask-output-offset-length`) must not read as an OpenAI key, while a
+// real-shaped key with digits still does.
+func TestOpenAIRejectsDigitFreeWordLikeBody(t *testing.T) {
+	anchor := "see https://nodejs.org/api/http.html#httpwebsocketmasksource-mask-output-offset-length"
+	if ms := findSecrets(anchor); len(ms) != 0 {
+		t.Fatalf("URL anchor tokenized as %q", ms[0].typ)
+	}
+	real := "OPENAI_API_KEY=" + "sk-" + "proj-" + "Xk9mQ2vLp8tRz5WcB3nH7jD4fG6sA1eY0uI2oP9q"
+	if ms := findSecrets(real); len(ms) != 1 || ms[0].typ != "OpenAI API Key" {
+		t.Fatalf("real-shaped OpenAI key not caught: %+v", ms)
+	}
+}

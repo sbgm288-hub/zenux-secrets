@@ -210,6 +210,9 @@ What works today and what is still deferred. The full plan is in [`docs/ROADMAP.
 
 MIT. See [`LICENSE`](LICENSE). Copyright (c) 2026 Guy Panuilov.
 
+The release bundle also contains third-party components (ws, React, the Go standard library).
+Their license texts are in [`THIRD-PARTY-NOTICES`](THIRD-PARTY-NOTICES).
+
 Zenux is an independent open-source project and is not affiliated with Anthropic, OpenAI,
 GitHub or any other company mentioned here. All product names and trademarks belong to their
 owners.

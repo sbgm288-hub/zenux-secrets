@@ -78,6 +78,12 @@ function hasRepeatedCharBody(v: string, prefixLen: number): boolean {
 const rejectAwsAccessKeyExample = (v: string): boolean => rejectDocExamples(v) && !hasRepeatedCharBody(v, 4)   // AKIA
 const rejectStripeExample = (v: string): boolean => rejectDocExamples(v) && !hasRepeatedCharBody(v, 8)          // sk_live_ / sk_test_
 
+// A real OpenAI key body is random base62 and contains digits. Prose that happens to hold the
+// letters `sk-` mid-word does not: a URL anchor like `#...mask-output-offset-length` matched
+// the OpenAI shape and would have been tokenized. A body with no digit at all is rejected.
+// Parity with hook-go/detect.go.
+const rejectOpenAIExample = (v: string): boolean => rejectDocExamples(v) && /[0-9]/.test(v.replace(/^sk-(?:proj-)?/, ''))
+
 // Order matters: more specific prefixes (Anthropic) before the generic ones.
 // The Private Key detector matches the WHOLE PEM block (BEGIN..END), so the entire
 // secret is tokenized, not just the header. Lazy + END-anchored => linear scan, no
@@ -95,7 +101,7 @@ export const DETECTORS: Detector[] = [
   // one corrupts the fixture. Matching only sk_live_ keeps the real-leak-value case covered
   // (a live secret key still catches) while eliminating the fixture-corruption FP.
   { type: 'Stripe Secret Key', re: new RegExp(j('s', 'k', '_', 'live_', '[0-9A-Za-z]{16,}'), 'g'), host: 'api.stripe.com', validate: rejectStripeExample },
-  { type: 'OpenAI API Key',    re: new RegExp(j('s', 'k', '-', '(?:proj-)?', '[0-9A-Za-z_-]{20,}'), 'g'), host: 'api.openai.com', validate: rejectDocExamples },
+  { type: 'OpenAI API Key',    re: new RegExp(j('s', 'k', '-', '(?:proj-)?', '[0-9A-Za-z_-]{20,}'), 'g'), host: 'api.openai.com', validate: rejectOpenAIExample },
   { type: 'AWS Access Key',    re: new RegExp(j('A', 'K', 'IA', '[0-9A-Z]{16}'), 'g'), validate: rejectAwsAccessKeyExample },
   // AWS *secret* access key: a bare 40-char base64 string is indistinguishable from a
   // hash, so matching it context-free would false-positive everywhere. Anchor on the
