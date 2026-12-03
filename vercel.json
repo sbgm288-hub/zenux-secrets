@@ -1,6 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "//": "Serves apps/installer as the site root (same as setting Root Directory = apps/installer). headers/rewrites/redirects must match apps/installer/vercel.json; daemon/test/vercel-root-config.ts checks it.",
   "framework": null,
   "installCommand": "echo no-install",
   "buildCommand": "echo static-site",
