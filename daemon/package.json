@@ -1,6 +1,6 @@
 {
   "name": "zenux-daemon",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "license": "MIT",
   "description": "Zenux Secrets local daemon: vault, interception hooks, dashboard API/WS, and the local egress proxy that resolves ZNXR_ tokens at their bound host and refuses recognized plaintext credentials leaving through supported HTTP(S) paths.",
