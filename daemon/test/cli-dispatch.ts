@@ -1,4 +1,4 @@
-// #263 — the Windows `zenux` command. zenux.cmd forwards to znxr-cli.js, which must map each
+// #263 — the Windows `zenux` command. zenux.cmd forwards to znxr-wincli.js, which must map each
 // subcommand to the same Node entrypoint the bash CLI (apps/installer/zenux) uses, pass every
 // argument through unchanged, and return the entrypoint's exit code. Run against stand-in
 // entrypoints in a scratch bundle dir (ZENUX_CLI_BIN), so nothing real is executed.
@@ -12,12 +12,12 @@ import { Checker } from './_util'
 const DAEMON = path.join(__dirname, '..')
 const REPO = path.join(DAEMON, '..')
 const TSNODE = path.join(DAEMON, 'node_modules', '.bin', 'ts-node')
-const CLI = path.join(DAEMON, 'znxr-cli.ts')
+const CLI = path.join(DAEMON, 'znxr-wincli.ts')
 
 export function run(): Checker {
   const c = new Checker()
-  const { ENTRYPOINTS } = require('../znxr-cli') as typeof import('../znxr-cli')
-  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'znxr-cli-'))
+  const { ENTRYPOINTS } = require('../znxr-wincli') as typeof import('../znxr-wincli')
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'znxr-wincli-'))
   fs.writeFileSync(path.join(bin, 'VERSION'), '9.9.9\n')
   for (const file of Object.values(ENTRYPOINTS)) {
     // Each stand-in prints which file ran and the argv it received, and exits 3 so the test
@@ -63,13 +63,14 @@ export function run(): Checker {
   // zenux.cmd: line 1 runs the dispatcher with every argument; line 2 is parsed only after it
   // returns, so %ERRORLEVEL% is node's exit code (a one-line `& exit /b` lost it in CI), and it
   // removes its own folder when uninstall left the marker (deleting a running batch file from
-  // outside ends in "The batch file cannot be found").
+  // outside ends in "The batch file cannot be found"). `(goto) 2>nul` ends the batch context
+  // first, so cmd never reads the deleted file again and rmdir's status is the exit code.
   const shim = fs.readFileSync(path.join(REPO, 'apps', 'installer', 'zenux.cmd'), 'utf8')
   const lines = shim.split(/\r?\n/).filter(l => l.trim() !== '')
   c.ok(lines.length === 2, 'zenux.cmd has exactly two lines')
-  c.ok(/ZENUX_VIA_SHIM=1" & node "%~dp0\.\.\\bin\\znxr-cli\.js" %\*$/.test(lines[0] || ''),
-    'zenux.cmd forwards every argument to ..\\bin\\znxr-cli.js and marks itself as the caller')
-  c.ok(/uninstalled".*rmdir.*exit \/b 0\) else exit \/b %ERRORLEVEL%$/.test(lines[1] || ''),
+  c.ok(/ZENUX_VIA_SHIM=1" & node "%~dp0\.\.\\bin\\znxr-wincli\.js" %\*$/.test(lines[0] || ''),
+    'zenux.cmd forwards every argument to ..\\bin\\znxr-wincli.js and marks itself as the caller')
+  c.ok(/uninstalled".*\(goto\) 2>nul & rmdir \/s \/q "%~dp0\."\) else exit \/b %ERRORLEVEL%$/.test(lines[1] || ''),
     'zenux.cmd returns the exit code, or removes its own folder after uninstall')
 
   // The shipped bundle carries all three pieces. Skipped while build-tarball.sh is replacing
@@ -77,7 +78,7 @@ export function run(): Checker {
   if (process.env.ZENUX_REBUILDING_TARBALL !== '1') {
     const tgz = path.join(REPO, 'apps', 'installer', 'zenux-daemon.tgz')
     const listed = spawnSync('tar', ['-tzf', tgz], { encoding: 'utf8' }).stdout
-    for (const f of ['znxr-cli.js', 'zenux.cmd', 'zenux-path.ps1']) {
+    for (const f of ['znxr-wincli.js', 'zenux.cmd', 'zenux-path.ps1']) {
       c.ok(new RegExp(`(^|/)${f.replace('.', '\\.')}$`, 'm').test(listed), `the bundle ships ${f}`)
     }
   }

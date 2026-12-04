@@ -63,17 +63,17 @@ try {
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("zenux-cmd-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path "$tmp\cli", "$tmp\bin" | Out-Null
 Copy-Item (Join-Path $here "zenux.cmd") "$tmp\cli\zenux.cmd"
-Set-Content "$tmp\bin\znxr-cli.js" -Encoding ascii -Value 'process.stdout.write(JSON.stringify(process.argv.slice(2))); process.exit(4)'
+Set-Content "$tmp\bin\znxr-wincli.js" -Encoding ascii -Value 'process.stdout.write(JSON.stringify(process.argv.slice(2))); process.exit(4)'
 try {
     $out = & cmd /c "`"$tmp\cli\zenux.cmd`" verify --flag `"two words`""
     $code = $LASTEXITCODE
     $argv = $out | ConvertFrom-Json
     Check (($argv.Count -eq 3) -and ($argv[0] -eq "verify") -and ($argv[2] -eq "two words")) "zenux.cmd passes the subcommand and quoted arguments through"
-    Check ($code -eq 4) "zenux.cmd returns znxr-cli.js's exit code"
+    Check ($code -eq 4) "zenux.cmd returns znxr-wincli.js's exit code"
 
     # `zenux uninstall` through the shim: the uninstaller leaves cli\uninstalled instead of
     # deleting the running batch file, and the shim removes its own folder on the way out.
-    Set-Content "$tmp\bin\znxr-cli.js" -Encoding ascii -Value 'require("fs").writeFileSync(require("path").join(__dirname, "..", "cli", "uninstalled"), ""); process.exit(0)'
+    Set-Content "$tmp\bin\znxr-wincli.js" -Encoding ascii -Value 'require("fs").writeFileSync(require("path").join(__dirname, "..", "cli", "uninstalled"), ""); process.exit(0)'
     $out = & cmd /c "`"$tmp\cli\zenux.cmd`" uninstall 2>&1"
     $code = $LASTEXITCODE
     Check (-not (Test-Path "$tmp\cli")) "after uninstall the shim removes its own folder"

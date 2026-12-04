@@ -236,7 +236,7 @@ if ($connectRc -ne 0) {
 
 $CLI_DIR = "$ZENUX_DIR\cli"
 $zenuxCmd = $false
-if ((Test-Path "$BIN\zenux.cmd") -and (Test-Path "$BIN\znxr-cli.js") -and (Test-Path "$BIN\zenux-path.ps1")) {
+if ((Test-Path "$BIN\zenux.cmd") -and (Test-Path "$BIN\znxr-wincli.js") -and (Test-Path "$BIN\zenux-path.ps1")) {
     New-Item -ItemType Directory -Force -Path $CLI_DIR | Out-Null
     Copy-Item "$BIN\zenux.cmd" "$CLI_DIR\zenux.cmd" -Force
     $null = & powershell -NoProfile -ExecutionPolicy Bypass -File "$BIN\zenux-path.ps1" -Action add -Entry $CLI_DIR
