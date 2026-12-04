@@ -541,7 +541,7 @@ func main() {
 	if s.changed || didRoute {
 		b, err := json.Marshal(map[string]interface{}{
 			"hookSpecificOutput": map[string]interface{}{
-				"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": updated,
+				"hookEventName": "PreToolUse", "updatedInput": updated, // no permissionDecision: the user's permission rules still decide
 			},
 		})
 		if err != nil {

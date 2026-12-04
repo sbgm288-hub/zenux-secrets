@@ -1372,7 +1372,9 @@ async function main() {
   }
   if (sink.changed || didRoute) {
     process.stdout.write(preserved.restore(JSON.stringify({
-      hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: updated }
+      // No permissionDecision: Claude Code evaluates the user's own permission rules against the
+      // rewritten input. 'allow' here skipped the user's prompt for every routed command (curl | bash, npx).
+      hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: updated }
     })));
   } else {
     process.stdout.write("{}");

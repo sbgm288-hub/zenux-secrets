@@ -331,7 +331,9 @@ async function main() {
     // restore() puts the exact original characters back where a lossy literal was held aside
     // (#210). On a payload with no such literal it is a no-op and returns the same string.
     process.stdout.write(preserved.restore(JSON.stringify({
-      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', updatedInput: updated },
+      // No permissionDecision: Claude Code evaluates the user's own permission rules against the
+      // rewritten input. 'allow' here skipped the user's prompt for every routed command (curl | bash, npx).
+      hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: updated },
     })))
   } else {
     process.stdout.write('{}')

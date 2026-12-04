@@ -35,7 +35,7 @@ ok(out?.hookSpecificOutput?.hookEventName === 'PreToolUse', 'returns PreToolUse 
 // path, where a credential IS sealed, so the decision here is still 'allow' — but the old
 // wording asserted a product-wide 'never blocks' that is no longer true. ROADMAP T1-2 names
 // this line as the compatibility break to land deliberately.
-ok(out?.hookSpecificOutput?.permissionDecision === 'allow', 'allows the call on the healthy path')
+ok(out?.hookSpecificOutput?.permissionDecision === undefined, 'leaves the decision to the user\'s permission rules (no auto-allow)')
 ok(typeof updated === 'string' && updated.includes('ZNXR_'), 'updatedInput.command contains a ZNXR_ token')
 ok(typeof updated === 'string' && !updated.includes(secret), 'real secret is GONE from updatedInput')
 
