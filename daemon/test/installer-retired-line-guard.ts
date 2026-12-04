@@ -276,7 +276,8 @@ if (process.env.ZENUX_REBUILDING_TARBALL === '1') {
   checks.push(
     ['H. shipped bundle lists no broker component', !/zenux-broker|zenux-system-(install|uninstall)/.test(listed)],
     ['H. shipped bundle contains no broker/cosign/system-install code', hits === ''],
-    ['H. shipped bundle reports 0.3.0', fs.readFileSync(path.join(dir, 'VERSION'), 'utf8').trim() === '0.3.0'],
+    // The guard is about the LINE (0.3.x, never the retired 0.4.x broker line), not one patch.
+    ['H. shipped bundle reports a 0.3.x version', /^0\.3\.\d+$/.test(fs.readFileSync(path.join(dir, 'VERSION'), 'utf8').trim())],
   )
   fs.rmSync(dir, { recursive: true, force: true })
 }
