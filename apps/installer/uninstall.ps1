@@ -177,6 +177,20 @@ if (Test-Path $CA_CERT) {
     Write-Ok "CA cert not found - skipping"
 }
 
+# -- 3b. Remove the zenux command (#263) ---------------------------------------
+
+Write-Step "Removing the zenux command..."
+
+$CLI_DIR = "$ZENUX_DIR\cli"
+$PATH_TOOL = "$ZENUX_DIR\bin\zenux-path.ps1"
+if (Test-Path $PATH_TOOL) {
+    $null = & powershell -NoProfile -ExecutionPolicy Bypass -File $PATH_TOOL -Action remove -Entry $CLI_DIR
+    Write-Ok "$CLI_DIR removed from your user PATH"
+} else {
+    Write-Ok "No zenux PATH helper found - if $CLI_DIR is on your user PATH, remove it by hand"
+}
+if (Test-Path $CLI_DIR) { Remove-Item $CLI_DIR -Recurse -Force; Write-Ok "Removed $CLI_DIR" }
+
 # -- 4. Ask before deleting vault ---------------------------------------------
 
 Write-Host ""

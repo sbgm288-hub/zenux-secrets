@@ -140,7 +140,10 @@ zx() { env HOME="$SANDBOX" PATH="$SHIM:/usr/local/bin:/usr/bin:/bin" ZENUX_DIR="
 step "3. zenux version"
 VER="$(zx version 2>&1 | head -1)"
 printf '  %s\n' "$VER"
-case "$VER" in *0.3.0*) ok "reports 0.3.0" ;; *) bad "does NOT report 0.3.0" ;; esac
+# The expected version is the source of truth (daemon/package.json), not a literal that goes
+# stale on the next release (it read 0.3.0 after the 0.3.1 bump).
+WANT="$(node -p "require('$ROOT/daemon/package.json').version")"
+case "$VER" in *" $WANT") ok "reports $WANT" ;; *) bad "does NOT report $WANT" ;; esac
 
 step "4. zenux status"
 # The connector starts the daemon itself; give the listener a moment to bind.

@@ -13,7 +13,7 @@ zenux verify                                                    # checks every s
 ```
 ```powershell
 irm https://zenux-secrets.vercel.app/install.ps1 | iex          # Windows (preview)
-node "$HOME\.zenux\bin\znxr-verify.js"                          # the Windows equivalent of zenux verify
+zenux verify                                                    # works in PowerShell and cmd too
 ```
 
 | What the agent does | What happens |
