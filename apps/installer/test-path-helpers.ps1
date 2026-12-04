@@ -79,6 +79,15 @@ try {
     Check (-not (Test-Path "$tmp\cli")) "after uninstall the shim removes its own folder"
     Check (-not ("$out" -match "cannot be found")) "no 'batch file cannot be found' error"
     Check ($code -eq 0) "uninstall through the shim exits 0"
+    # Guard: the shim deletes its folder only when that folder is named "cli". A copy of
+    # zenux.cmd placed anywhere else must never remove its folder, even next to a marker.
+    New-Item -ItemType Directory -Force -Path "$tmp\other" | Out-Null
+    Copy-Item (Join-Path $here "zenux.cmd") "$tmp\other\zenux.cmd"
+    New-Item -ItemType Directory -Force -Path "$tmp\other\..\bin" | Out-Null
+    Set-Content "$tmp\other\uninstalled" -Value ""
+    Set-Content "$tmp\bin\znxr-wincli.js" -Encoding ascii -Value 'process.exit(0)'
+    $out = & cmd /c "`"$tmp\other\zenux.cmd`" uninstall 2>&1"
+    Check (Test-Path "$tmp\other\zenux.cmd") "a copy outside a cli folder never deletes its own folder"
 } finally {
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
