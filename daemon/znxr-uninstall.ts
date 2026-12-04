@@ -67,6 +67,21 @@ function preserveRecoveryTools(): { restore: string; uninstall: string } {
   return { restore, uninstall }
 }
 
+// #263: install.ps1 puts zenux.cmd in ~/.zenux/cli and that folder on the USER Path. Take
+// both off with the same helper the installer used. Must run before --purge removes BIN.
+function removeWindowsCli(): void {
+  const cliDir = path.join(ZENUX_DIR, 'cli')
+  const tool = path.join(BIN, 'zenux-path.ps1')
+  if (fs.existsSync(tool)) {
+    const r = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', tool,
+      '-Action', 'remove', '-Entry', cliDir], { encoding: 'utf8' })
+    console.log(r.status === 0
+      ? `[zenux] removed ${cliDir} from your user PATH`
+      : `[zenux] could not update your user PATH; remove ${cliDir} from it by hand`)
+  }
+  try { fs.rmSync(cliDir, { recursive: true, force: true }) } catch { /* ignore */ }
+}
+
 function stopDaemon(): void {
   // ZNXR_SKIP_SERVICE=1 skips the OS service-manager teardown. `systemctl --user`
   // targets the real per-user manager regardless of $HOME, so the isolated test
@@ -145,6 +160,7 @@ function main(): void {
     : `[zenux] no Zenux Codex hooks found to remove`)
 
   try { fs.rmSync(path.join(HOME, '.local', 'bin', 'zenux'), { force: true }) } catch { /* ignore */ }
+  if (process.platform === 'win32') removeWindowsCli()
 
   const ca = uninstallCA()
   console.log(`[zenux] ${ca.message}`)

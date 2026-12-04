@@ -127,6 +127,10 @@ jobs:
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File apps/installer/test-settings-merge.ps1
 
+      - name: zenux command suite (scratch registry key and temp folder only)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File apps/installer/test-path-helpers.ps1
+
   go-hook:
     runs-on: ubuntu-latest
     defaults:

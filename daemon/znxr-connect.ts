@@ -326,8 +326,9 @@ function installCli(): string {
   // The launcher is a bash script. On Windows it would land in ~/.local/bin, unrunnable from
   // PowerShell, and the line below claimed "CLI installed" right above install.ps1's own note
   // that no `zenux` command exists on Windows (#263). Say the one thing that works instead.
+  // install.ps1 sets up the Windows `zenux` command (zenux.cmd, #263) after this returns.
   if (os.platform() === 'win32') {
-    return `[zenux] on Windows, check the install with:  node "${path.join(BIN, 'znxr-verify.js')}"`
+    return `[zenux] on Windows the installer adds the zenux command next; until then:  node "${path.join(BIN, 'znxr-verify.js')}"`
   }
   const src = path.join(BIN, 'zenux')
   if (!fs.existsSync(src)) return ''

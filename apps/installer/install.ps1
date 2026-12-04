@@ -227,19 +227,50 @@ if ($connectRc -ne 0) {
     Write-Host "  Start the daemon yourself with:  node `"$BIN\znxr-daemon.js`"" -ForegroundColor Yellow
 }
 
+# -- 4. The `zenux` command (#263) ---------------------------------------------
+#
+# zenux.cmd lives in its own folder, not in $BIN: $BIN also holds the bash `zenux` launcher,
+# which has no extension and must never be what a Windows shell resolves. Only the USER Path
+# is changed (zenux-path.ps1, idempotent), and this session gets the folder too, so
+# `zenux verify` works right away in this window.
+
+$CLI_DIR = "$ZENUX_DIR\cli"
+$zenuxCmd = $false
+if ((Test-Path "$BIN\zenux.cmd") -and (Test-Path "$BIN\znxr-cli.js") -and (Test-Path "$BIN\zenux-path.ps1")) {
+    New-Item -ItemType Directory -Force -Path $CLI_DIR | Out-Null
+    Copy-Item "$BIN\zenux.cmd" "$CLI_DIR\zenux.cmd" -Force
+    $null = & powershell -NoProfile -ExecutionPolicy Bypass -File "$BIN\zenux-path.ps1" -Action add -Entry $CLI_DIR
+    if ($LASTEXITCODE -eq 0) {
+        $zenuxCmd = $true
+        $inSession = @($env:Path -split ';' | Where-Object { $_.TrimEnd('\') -ieq $CLI_DIR })
+        if ($inSession.Count -eq 0) { $env:Path = "$env:Path;$CLI_DIR" }
+        Write-Ok "zenux command installed -> $CLI_DIR\zenux.cmd (on your user PATH)"
+    } else {
+        Write-Host "  WARN could not add $CLI_DIR to your user PATH - use the node commands below" -ForegroundColor Yellow
+    }
+}
+
 # -- Done ----------------------------------------------------------------------
 
 Write-Host ""
 Write-Host "=====================================================" -ForegroundColor Green
 Write-Host "  Zenux is installed. Restart Claude Code so the hooks load." -ForegroundColor Green
 Write-Host ""
-Write-Host "  Prove it:   node `"$BIN\znxr-verify.js`""
-Write-Host "  Customer dashboard: https://zenux-dashboard.vercel.app"
-Write-Host "  Local protection diagnostics: http://127.0.0.1:14323"
-Write-Host "  If your own app 401s:  node `"$BIN\znxr-restore.js`" --list"
-Write-Host "  Uninstall:  node `"$BIN\znxr-uninstall.js`""
-Write-Host ""
-Write-Host "  Windows note: the `zenux` shortcut the Linux/macOS installer puts on PATH" -ForegroundColor Yellow
-Write-Host "  is not installed here yet (#263) - use the full node commands above." -ForegroundColor Yellow
+if ($zenuxCmd) {
+    Write-Host "  Prove it:   zenux verify"
+    Write-Host "  Am I protected right now?   zenux status"
+    Write-Host "  Customer dashboard: https://zenux-dashboard.vercel.app"
+    Write-Host "  Local protection diagnostics: http://127.0.0.1:14323"
+    Write-Host "  If your own app 401s:  zenux restore --list"
+    Write-Host "  Uninstall:  zenux uninstall"
+    Write-Host ""
+    Write-Host "  This window already has the zenux command; new terminals get it automatically."
+} else {
+    Write-Host "  Prove it:   node `"$BIN\znxr-verify.js`""
+    Write-Host "  Customer dashboard: https://zenux-dashboard.vercel.app"
+    Write-Host "  Local protection diagnostics: http://127.0.0.1:14323"
+    Write-Host "  If your own app 401s:  node `"$BIN\znxr-restore.js`" --list"
+    Write-Host "  Uninstall:  node `"$BIN\znxr-uninstall.js`""
+}
 Write-Host "=====================================================" -ForegroundColor Green
 Write-Host ""
