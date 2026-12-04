@@ -1,5 +1,28 @@
 # Zenux — Secrets
 
+**Your AI agent works with a token. Your API key stays on your machine.**
+
+Zenux is a free, open-source (MIT) security gate for Claude Code and Codex. Before a tool
+runs, it swaps recognized API keys for `ZNXR_` tokens and keeps the real values in an
+encrypted vault on your machine. A local proxy swaps a token back only for requests to the
+host that key belongs to. Everywhere else, the token is worthless.
+
+```bash
+curl -fsSL https://zenux-secrets.vercel.app/install.sh | bash   # Linux tested · macOS not yet verified
+zenux verify                                                    # checks every step on your own machine
+```
+
+| What the agent does | What happens |
+| --- | --- |
+| Writes `ANTHROPIC_API_KEY=sk-ant-…` into a file or a command | The tool receives `ZNXR_…` instead |
+| Calls `api.anthropic.com` with that token | The proxy restores the real key and the request works |
+| Sends the same token anywhere else | Refused, and logged as `REFUSED_HOST_MISMATCH` |
+
+Runs locally, sends nothing by default. Read the limits before you rely on it:
+[`docs/CLAIMS.md`](docs/CLAIMS.md). Prefer a plugin? See *Install as a Claude Code plugin* below.
+
+---
+
 An AI security gate for Claude Code that intercepts recognized credentials on supported
 hook paths before the tool executes. Real secrets are swapped for `ZNXR_` tokens, kept in a
 local AES-256-GCM vault, and resolved back to the real value only on tested proxy paths — and

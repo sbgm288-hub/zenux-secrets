@@ -1,0 +1,39 @@
+name: release
+
+# Publishes a GitHub Release when a version tag (v0.3.0, v0.3.1, ...) is pushed.
+# The release carries the exact committed artifact that CI verified, never a rebuild:
+#   zenux-daemon.tgz, zenux-daemon.tgz.sha256, THIRD-PARTY-NOTICES
+# Notes come from .github/release-notes/<tag>.md, which must exist.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: tag matches VERSION, notes exist, checksum holds
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          version="$(tr -d '[:space:]' < apps/installer/VERSION)"
+          [ "$tag" = "v$version" ] || { echo "::error::tag $tag does not match apps/installer/VERSION ($version)"; exit 1; }
+          [ -f ".github/release-notes/$tag.md" ] || { echo "::error::missing .github/release-notes/$tag.md"; exit 1; }
+          (cd apps/installer && sha256sum -c zenux-daemon.tgz.sha256)
+      - name: publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          gh release create "$tag" \
+            --verify-tag \
+            --title "Zenux $tag" \
+            --notes-file ".github/release-notes/$tag.md" \
+            apps/installer/zenux-daemon.tgz \
+            apps/installer/zenux-daemon.tgz.sha256 \
+            THIRD-PARTY-NOTICES
