@@ -11,6 +11,10 @@ host that key belongs to. Everywhere else, the token is worthless.
 curl -fsSL https://zenux-secrets.vercel.app/install.sh | bash   # Linux tested · macOS not yet verified
 zenux verify                                                    # checks every step on your own machine
 ```
+```powershell
+irm https://zenux-secrets.vercel.app/install.ps1 | iex          # Windows (preview)
+node "$HOME\.zenux\bin\znxr-verify.js"                          # the Windows equivalent of zenux verify
+```
 
 | What the agent does | What happens |
 | --- | --- |

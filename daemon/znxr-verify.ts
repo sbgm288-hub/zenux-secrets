@@ -30,7 +30,20 @@ function runHookRaw(payload: object): any {
   else if (fs.existsSync(js)) spec = { cmd: 'node', args: [js] }
   else spec = { cmd: path.join(BIN, 'node_modules/.bin/ts-node'), args: ['--transpile-only', path.join(BIN, 'znxr-hook.ts')] }
   const r = spawnSync(spec.cmd, spec.args, { input: JSON.stringify(payload), encoding: 'utf8' })
-  try { return JSON.parse(r.stdout || '{}')?.hookSpecificOutput?.updatedInput ?? null } catch { return null }
+  try { lastHookOutput = JSON.parse(r.stdout || '{}') } catch { lastHookOutput = null }
+  return lastHookOutput?.hookSpecificOutput?.updatedInput ?? null
+}
+
+// The whole response of the most recent runHookRaw call. A DENY carries no updatedInput, so
+// without this a correctly fail-closed hook (vault could not seal the canary) was reported as
+// "returned the input UNCHANGED — exempt inside the binary": the wrong diagnosis, pointing
+// the user at the matcher instead of at ~/.zenux. Found on a Windows machine with an older
+// SQLite vault.db in ~/.zenux.
+let lastHookOutput: any = null
+function lastHookDenial(): string {
+  const h = lastHookOutput?.hookSpecificOutput
+  if (h?.permissionDecision !== 'deny') return ''
+  return String(h.permissionDecisionReason || 'the hook denied the call')
 }
 
 function runHook(payload: object): string {
@@ -252,10 +265,13 @@ async function main() {
     const updated = runHookRaw({ tool_name: toolName, tool_input: build(probe), session_id: 'zenux-verify' })
     const serialized = updated ? JSON.stringify(updated) : ''
     const tokenized = /ZNXR_[0-9a-f]{24}/.test(serialized) && !serialized.includes(probe)
+    const denial = lastHookDenial()
     check(covered && tokenized,
       `${toolName}: the matcher reaches the hook AND the hook actually tokenized the canary`,
-      covered ? (tokenized ? '' : 'hook returned the input UNCHANGED — this tool is exempt inside the binary')
-              : `matcher ${JSON.stringify(PRE_MATCHER)} does not cover ${toolName}`)
+      !covered ? `matcher ${JSON.stringify(PRE_MATCHER)} does not cover ${toolName}`
+        : tokenized ? ''
+        : denial ? `the hook BLOCKED the call instead (fail-closed, nothing leaked): ${denial}`
+        : 'hook returned the input UNCHANGED — this tool is exempt inside the binary')
   }
 
   // 1) Push the canary through the REAL hook, exactly as Claude Code would for a file write.

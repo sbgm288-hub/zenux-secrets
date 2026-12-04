@@ -117,6 +117,18 @@ function failOpen(reason: string): void {
   degraded(reason)      // in-session warning, no filesystem required
 }
 
+// Fail closed on a credential the vault could not seal. The refusal carries no token and no
+// part of the credential, and says why the message was not saved.
+function blockUnsealed(count: number): void {
+  emitHookError('prompt blocked: recognized credential(s) the vault could not seal')
+  const plural = count === 1 ? '' : 's'
+  const reason = `Zenux blocked this message: it contains ${count} credential${plural}, and the `
+    + 'vault could not store them safely, so the model never received the message. It was not '
+    + 'saved, because the copy would hold the raw credential. Remove the credential and send it '
+    + 'again, or fix Zenux first: check that ~/.zenux is healthy and writable, then run: zenux verify'
+  process.stdout.write(JSON.stringify({ decision: 'block', reason }))
+}
+
 /**
  * Write the user's message back to disk with each secret already replaced by its token, so a
  * blocked prompt costs a paste and not the whole message.
@@ -199,15 +211,18 @@ async function main(): Promise<void> {
   const caught: Caught[] = []
   let out = ''
   let cursor = 0
+  let unsealed = 0
   for (const m of matches) {
     const preview = maskSecret(m.value)
-    const token = vault.issue(m.value, m.type, intendedHost(prompt, m), {
-      preview, secretLength: m.value.length, caughtVia: 'UserPromptSubmit', field: 'prompt', project,
-    })
-    // The vault refused to seal (#209: present but unreadable). Leave this match alone rather
-    // than splicing an empty token — the same call the tool-input path makes, for the same
-    // reason: destroying the user's credential is strictly worse than not protecting it.
-    if (!token) continue
+    // vault.issue THROWS on a present-but-unreadable vault (#209) and may return '' on other
+    // refusals. Both mean the same thing here: this credential has no token.
+    let token = ''
+    try {
+      token = vault.issue(m.value, m.type, intendedHost(prompt, m), {
+        preview, secretLength: m.value.length, caughtVia: 'UserPromptSubmit', field: 'prompt', project,
+      })
+    } catch { token = '' }
+    if (!token) { unsealed++; continue }
     out += prompt.slice(cursor, m.start) + token
     cursor = m.end
     caught.push({ type: m.type, token, preview })
@@ -220,10 +235,20 @@ async function main(): Promise<void> {
   }
   out += prompt.slice(cursor)
 
-  // Nothing could be sealed — every match hit the vault-unreadable path. Blocking here would
-  // cost the user their message and protect nothing, since there is no token to hand back.
-  if (caught.length === 0) {
-    failOpen('secrets detected in the prompt but the vault could not seal them')
+  // A recognized credential the vault could not seal (#301's rule, applied to the prompt).
+  // This used to fail OPEN, on the reasoning that blocking "protects nothing" without a token
+  // to hand back. It does protect: a blocked prompt never reaches the model, and a credential
+  // that reaches the model's context cannot be taken back. Found on a real Windows machine
+  // whose ~/.zenux held an older SQLite vault: every Write/Bash call with a key was correctly
+  // denied, while the same key pasted into the chat went straight through.
+  // The message is NOT written back to disk here: with any match unsealed, the saved copy
+  // would hold the raw credential. 'warn' mode keeps its documented let-it-through contract.
+  if (unsealed > 0) {
+    if (MODE === 'warn') {
+      failOpen('secrets detected in the prompt but the vault could not seal them')
+      return
+    }
+    blockUnsealed(matches.length)
     return
   }
 

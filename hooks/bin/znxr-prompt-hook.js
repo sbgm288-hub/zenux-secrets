@@ -691,6 +691,12 @@ function failOpen(reason) {
   emitHookError(reason);
   degraded(reason);
 }
+function blockUnsealed(count) {
+  emitHookError("prompt blocked: recognized credential(s) the vault could not seal");
+  const plural = count === 1 ? "" : "s";
+  const reason = `Zenux blocked this message: it contains ${count} credential${plural}, and the vault could not store them safely, so the model never received the message. It was not saved, because the copy would hold the raw credential. Remove the credential and send it again, or fix Zenux first: check that ~/.zenux is healthy and writable, then run: zenux verify`;
+  process.stdout.write(JSON.stringify({ decision: "block", reason }));
+}
 function saveTokenizedPrompt(text) {
   try {
     fs3.mkdirSync(SAVED_DIR, { recursive: true, mode: 448 });
@@ -755,16 +761,25 @@ async function main() {
   const caught = [];
   let out = "";
   let cursor = 0;
+  let unsealed = 0;
   for (const m of matches) {
     const preview = maskSecret(m.value);
-    const token = issue(m.value, m.type, intendedHost(prompt, m), {
-      preview,
-      secretLength: m.value.length,
-      caughtVia: "UserPromptSubmit",
-      field: "prompt",
-      project
-    });
-    if (!token) continue;
+    let token = "";
+    try {
+      token = issue(m.value, m.type, intendedHost(prompt, m), {
+        preview,
+        secretLength: m.value.length,
+        caughtVia: "UserPromptSubmit",
+        field: "prompt",
+        project
+      });
+    } catch {
+      token = "";
+    }
+    if (!token) {
+      unsealed++;
+      continue;
+    }
     out += prompt.slice(cursor, m.start) + token;
     cursor = m.end;
     caught.push({ type: m.type, token, preview });
@@ -785,8 +800,12 @@ async function main() {
     }
   }
   out += prompt.slice(cursor);
-  if (caught.length === 0) {
-    failOpen("secrets detected in the prompt but the vault could not seal them");
+  if (unsealed > 0) {
+    if (MODE === "warn") {
+      failOpen("secrets detected in the prompt but the vault could not seal them");
+      return;
+    }
+    blockUnsealed(matches.length);
     return;
   }
   if (MODE === "warn") {

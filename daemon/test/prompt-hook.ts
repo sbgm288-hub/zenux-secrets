@@ -167,12 +167,27 @@ for (const impl of ['src', 'bundle'] as const) {
     const { out, raw } = runHook(impl, { hook_event_name: 'UserPromptSubmit', session_id: 's6', cwd: '/tmp', prompt: `key ${secret}` }, {}, dir)
 
     check(out !== null, `${impl}: still emits parseable JSON when ~/.zenux is unwritable`)
-    check(out?.decision !== 'block', `${impl}: the message still goes through — no token exists to hand back`)
-    check(typeof out?.systemMessage === 'string' && out.systemMessage.length > 0,
-      `${impl}: says the message was not scanned, on a channel that needs no filesystem`)
-    check(/zenux verify/.test(out?.systemMessage || ''),
+    check(out?.decision === 'block', `${impl}: a credential the vault cannot seal is BLOCKED, not sent to the model (#301)`)
+    check(/zenux verify/.test(out?.reason || ''),
       `${impl}: tells the user how to check whether they are protected`)
-    check(!raw.includes(secret), `${impl}: the warning never carries the secret it failed to protect`)
+    check(!raw.includes(secret), `${impl}: the refusal never carries the secret it failed to protect`)
+  }
+
+  // Same rule for a vault that EXISTS but cannot be read — the field case: an older SQLite
+  // vault.db left by a pre-release build. Before the fix this path threw inside vault.issue,
+  // landed in main().catch, and failed open: the key went to the model.
+  {
+    const secret = anthropicCanary()
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'znxr-prompt-sqlite-'))
+    fs.writeFileSync(path.join(dir, 'vault.db'), Buffer.concat([Buffer.from('SQLite format 3\0'), crypto.randomBytes(64)]))
+    const { out, raw } = runHook(impl, { hook_event_name: 'UserPromptSubmit', session_id: 's7', cwd: '/tmp', prompt: `key ${secret}` }, {}, dir)
+    check(out?.decision === 'block', `${impl}: unreadable (SQLite) vault: the prompt is blocked, not sent`)
+    check(!raw.includes(secret), `${impl}: unreadable vault: the refusal never carries the secret`)
+    const saved = path.join(dir, 'blocked-prompts')
+    const leaked = fs.existsSync(saved) && fs.readdirSync(saved).some(f => fs.readFileSync(path.join(saved, f), 'utf8').includes(secret))
+    check(!leaked, `${impl}: unreadable vault: the raw credential is not written to blocked-prompts/`)
+    const warn = runHook(impl, { hook_event_name: 'UserPromptSubmit', session_id: 's8', cwd: '/tmp', prompt: `key ${secret}` }, { ZNXR_PROMPT_MODE: 'warn' }, dir)
+    check(warn.out?.decision !== 'block', `${impl}: ZNXR_PROMPT_MODE=warn keeps its let-it-through contract`)
   }
 }
 

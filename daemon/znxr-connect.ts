@@ -15,6 +15,7 @@ import { stopRecordedDaemon } from './lib/daemon-pid'
 import { PRE_MATCHER, POST_MATCHER } from './lib/hook-matchers'
 import { detectWiring, doubleWiringMessage } from './lib/wiring'
 import { ensureCA } from './lib/ca'
+import { getInstalledVersion } from './lib/version'
 
 const HOME = os.homedir()
 const BIN = __dirname // ~/.zenux/bin (where the bundle was extracted)
@@ -306,7 +307,7 @@ async function waitHealthy(tries = 20): Promise<boolean> {
 
 // Read the daemon's honest status (proxy listening? CA trusted?) so the connector
 // can report reality and surface the opt-in egress step instead of guessing.
-function getStatus(): Promise<{ proxy?: boolean; ca?: boolean } | null> {
+function getStatus(): Promise<{ proxy?: boolean; ca?: boolean; version?: string } | null> {
   return new Promise(resolve => {
     const req = http.get({ host: '127.0.0.1', port: PORT, path: '/api/status', timeout: 1000 }, res => {
       let body = ''
@@ -322,6 +323,12 @@ function getStatus(): Promise<{ proxy?: boolean; ca?: boolean } | null> {
 // Writes a launcher into ~/.local/bin (on PATH for most modern shells); if not, we say how
 // to add it. Best-effort — never fails the install.
 function installCli(): string {
+  // The launcher is a bash script. On Windows it would land in ~/.local/bin, unrunnable from
+  // PowerShell, and the line below claimed "CLI installed" right above install.ps1's own note
+  // that no `zenux` command exists on Windows (#263). Say the one thing that works instead.
+  if (os.platform() === 'win32') {
+    return `[zenux] on Windows, check the install with:  node "${path.join(BIN, 'znxr-verify.js')}"`
+  }
   const src = path.join(BIN, 'zenux')
   if (!fs.existsSync(src)) return ''
   try { fs.chmodSync(src, 0o755) } catch { /* ignore */ }
@@ -342,6 +349,40 @@ function installCli(): string {
   } catch {
     return `[zenux] CLI not installed; use:  node ${path.join(BIN, 'znxr-verify.js')}`
   }
+}
+
+// An existing ~/.zenux/vault.db this build cannot use. Found on a real Windows machine whose
+// ~/.zenux still held a SQLite vault from a pre-release build: the install printed success,
+// and only `zenux verify` showed 13 of 20 checks failing. The vault code already refuses to
+// overwrite such a file (#209), which is right — but the installer has to say so, at the one
+// moment the user is reading its output. Returns null when the vault is absent or usable.
+export function vaultProblem(dir: string = ZENUX_DIR): string | null {
+  const db = path.join(dir, 'vault.db')
+  if (!fs.existsSync(db)) return null
+  let raw: Buffer
+  try { raw = fs.readFileSync(db) } catch (e) {
+    return `it cannot be opened (${(e as NodeJS.ErrnoException)?.code || 'error'}); another program may be holding it`
+  }
+  if (raw.subarray(0, 15).toString('latin1') === 'SQLite format 3') {
+    return 'it is a SQLite vault from an older, pre-release Zenux build'
+  }
+  try {
+    const j = JSON.parse(raw.toString('utf8'))
+    if (j === null || typeof j !== 'object' || Array.isArray(j)) return 'it is not a vault object'
+  } catch {
+    return 'it is not valid JSON (damaged, or written by another program)'
+  }
+  return null
+}
+
+// Something answered on the daemon port, but is it THIS install? An older daemon still
+// running (same field case as above) answered the health check, so the installer printed
+// "daemon is up" while its own daemon had never started. /api/status carries the version
+// (#168); a daemon that does not report one predates that field.
+export function foreignDaemon(st: { version?: string } | null, mine: string): string | null {
+  if (!st) return null
+  if (!st.version) return 'an older build that does not report its version'
+  return st.version === mine ? null : `version ${st.version}, while this install is ${mine}`
 }
 
 // ── main ─────────────────────────────────────────────────────────────────────
@@ -405,7 +446,26 @@ async function main(): Promise<void> {
     for (const line of doubleWiringMessage(wiring).split('\n')) console.warn(`[zenux] ${line}`)
     console.warn('')
   }
-  if (healthy) {
+  const problem = vaultProblem()
+  if (problem) {
+    console.warn('')
+    console.warn(`[zenux] WARNING: ${path.join(ZENUX_DIR, 'vault.db')} cannot be used: ${problem}.`)
+    console.warn('[zenux]   Zenux will not overwrite it. Until it is moved aside, tool calls that carry a')
+    console.warn('[zenux]   credential are BLOCKED and pasted credentials are refused (nothing leaks).')
+    console.warn('[zenux]   To start fresh, move vault.db, every vault.db-* file and the key file next to it')
+    console.warn('[zenux]   into a backup folder (do not delete them: tokens in your files may depend on them),')
+    console.warn('[zenux]   then run this installer again.')
+    console.warn('')
+  }
+  const foreign = healthy ? foreignDaemon(await getStatus(), getInstalledVersion(__dirname)) : null
+  if (foreign) {
+    console.warn('')
+    console.warn(`[zenux] WARNING: something else is answering on :${PORT}: ${foreign}.`)
+    console.warn('[zenux]   Usually an older Zenux that is still running. Its hooks and vault are not this')
+    console.warn('[zenux]   install\'s. Stop that process (and whatever starts it at login), then run this installer again.')
+    console.warn('')
+  }
+  if (healthy && !foreign) {
     console.log(`[zenux] daemon is up and answering -> http://localhost:${PORT}`)
     console.log(managed
       ? `[zenux] autostart enabled (${platform === 'darwin' ? 'launchd' : 'systemd --user'}) — it will restart on reboot/login`
@@ -445,6 +505,11 @@ async function main(): Promise<void> {
       console.log(`[zenux]   transparent coverage of those, trust the CA system-wide (reversible, sudo):`)
       console.log(`[zenux]     node ${launch} --install-ca   # prints the exact sudo command to review`)
     }
+  } else if (foreign) {
+    // Already explained above; "did not respond" would be false (something did) and would send
+    // the user to a log file that has nothing to do with the process actually holding the port.
+    console.error(`[zenux] ERROR: install incomplete — this install's daemon could not take :${PORT}.`)
+    process.exitCode = 1
   } else {
     console.error(`[zenux] ERROR: the daemon did not respond on http://localhost:${PORT}`)
     // Name the log that actually exists for the path that ran. Pointing at ~/.zenux/daemon.log
