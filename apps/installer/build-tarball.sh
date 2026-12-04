@@ -79,6 +79,7 @@ trap 'rm -rf "$stage"; rm -f "$out_tmp"' EXIT
   "$daemon/znxr-rotate.ts" \
   "$daemon/znxr-verify.ts" \
   "$daemon/znxr-status.ts" \
+  "$daemon/znxr-wincli.ts" \
   --bundle --platform=node --target=node18 --format=cjs \
   --external:bufferutil --external:utf-8-validate \
   --outdir="$stage"
@@ -112,6 +113,10 @@ done
 
 # the `zenux` CLI dispatcher (put on PATH by the connector)
 cp "$root/apps/installer/zenux" "$stage/zenux" && chmod +x "$stage/zenux"
+# Windows equivalent (#263): zenux.cmd forwards to znxr-wincli.js; install.ps1 puts it on the
+# user PATH with zenux-path.ps1, which the uninstallers also use to take it off again.
+install -m 0644 "$root/apps/installer/zenux.cmd" "$stage/zenux.cmd"
+install -m 0644 "$root/apps/installer/zenux-path.ps1" "$stage/zenux-path.ps1"
 
 # ship the MIT license text inside the bundle
 install -m 0644 "$root/LICENSE" "$stage/LICENSE"
