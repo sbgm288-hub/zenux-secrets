@@ -70,6 +70,15 @@ try {
     $argv = $out | ConvertFrom-Json
     Check (($argv.Count -eq 3) -and ($argv[0] -eq "verify") -and ($argv[2] -eq "two words")) "zenux.cmd passes the subcommand and quoted arguments through"
     Check ($code -eq 4) "zenux.cmd returns znxr-cli.js's exit code"
+
+    # `zenux uninstall` through the shim: the uninstaller leaves cli\uninstalled instead of
+    # deleting the running batch file, and the shim removes its own folder on the way out.
+    Set-Content "$tmp\bin\znxr-cli.js" -Encoding ascii -Value 'require("fs").writeFileSync(require("path").join(__dirname, "..", "cli", "uninstalled"), ""); process.exit(0)'
+    $out = & cmd /c "`"$tmp\cli\zenux.cmd`" uninstall 2>&1"
+    $code = $LASTEXITCODE
+    Check (-not (Test-Path "$tmp\cli")) "after uninstall the shim removes its own folder"
+    Check (-not ("$out" -match "cannot be found")) "no 'batch file cannot be found' error"
+    Check ($code -eq 0) "uninstall through the shim exits 0"
 } finally {
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }

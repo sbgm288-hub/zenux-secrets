@@ -60,13 +60,17 @@ export function run(): Checker {
   const missing = cli(['verify'])
   c.ok(missing.status === 1 && /install\.ps1/.test(missing.stderr), 'a missing entrypoint fails with a reinstall hint')
 
-  // zenux.cmd must stay ONE line: uninstall deletes it while it is running, and cmd reads a
-  // batch file line by line, so a second line would end in "The batch file cannot be found".
+  // zenux.cmd: line 1 runs the dispatcher with every argument; line 2 is parsed only after it
+  // returns, so %ERRORLEVEL% is node's exit code (a one-line `& exit /b` lost it in CI), and it
+  // removes its own folder when uninstall left the marker (deleting a running batch file from
+  // outside ends in "The batch file cannot be found").
   const shim = fs.readFileSync(path.join(REPO, 'apps', 'installer', 'zenux.cmd'), 'utf8')
   const lines = shim.split(/\r?\n/).filter(l => l.trim() !== '')
-  c.ok(lines.length === 1, 'zenux.cmd is a single line')
-  c.ok(/%~dp0\.\.\\bin\\znxr-cli\.js" %\* & exit \/b$/.test(lines[0] || ''),
-    'zenux.cmd forwards every argument to ..\\bin\\znxr-cli.js and keeps its exit code')
+  c.ok(lines.length === 2, 'zenux.cmd has exactly two lines')
+  c.ok(/ZENUX_VIA_SHIM=1" & node "%~dp0\.\.\\bin\\znxr-cli\.js" %\*$/.test(lines[0] || ''),
+    'zenux.cmd forwards every argument to ..\\bin\\znxr-cli.js and marks itself as the caller')
+  c.ok(/uninstalled".*rmdir.*exit \/b 0\) else exit \/b %ERRORLEVEL%$/.test(lines[1] || ''),
+    'zenux.cmd returns the exit code, or removes its own folder after uninstall')
 
   // The shipped bundle carries all three pieces. Skipped while build-tarball.sh is replacing
   // the tarball; CI's daemon-suite checks the committed one.
